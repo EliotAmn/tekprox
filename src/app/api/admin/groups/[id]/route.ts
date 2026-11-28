@@ -13,6 +13,7 @@ const updateSchema = z.object({
   maxDiskGb: z.number().int().min(1).optional(),
   maxInstances: z.number().int().min(1).optional(),
   maxSwapMb: z.number().int().min(0).optional(),
+  network: z.enum(["wired", "wifi"]).optional(),
 });
 
 type Params = { params: Promise<{ id: string }> };

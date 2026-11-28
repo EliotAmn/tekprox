@@ -57,6 +57,7 @@ export default async function NewInstancePage() {
                   maxDiskGb: true,
                   maxSwapMb: true,
                   maxInstances: true,
+                  network: true,
                 },
               },
             },

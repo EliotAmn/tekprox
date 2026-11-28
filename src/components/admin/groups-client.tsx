@@ -45,6 +45,7 @@ const schema = z.object({
   maxDiskGb: z.coerce.number().int().min(1),
   maxInstances: z.coerce.number().int().min(1),
   maxSwapMb: z.coerce.number().int().min(0),
+  network: z.enum(["wired", "wifi"]),
 });
 
 type FormData = z.infer<typeof schema>;
@@ -60,6 +61,7 @@ interface Group {
   maxInstances: number;
   maxSwapMb: number;
   allowDockerCompatibility: boolean;
+  network: "wired" | "wifi";
   _count: { members: number; instances: number };
 }
 
@@ -110,6 +112,7 @@ export function AdminGroupsClient() {
       maxDiskGb: 8,
       maxInstances: 1,
       maxSwapMb: 0,
+      network: "wired",
     },
   });
 
@@ -329,6 +332,19 @@ export function AdminGroupsClient() {
                     />
                   ))}
                 </div>
+                <div className="space-y-1">
+                  <label htmlFor="network" className="text-sm font-medium">
+                    Network
+                  </label>
+                  <select
+                    id="network"
+                    {...form.register("network")}
+                    className="w-full h-9 rounded-md border border-input bg-transparent px-3 text-sm shadow-xs"
+                  >
+                    <option value="wired">Wired (default)</option>
+                    <option value="wifi">Campus Wi-Fi (DHCP)</option>
+                  </select>
+                </div>
                 <div className="flex items-center gap-2">
                   <input
                     type="checkbox"
@@ -416,6 +432,19 @@ export function AdminGroupsClient() {
                   />
                 ))}
               </div>
+              <div className="space-y-1">
+                <label htmlFor="networkEdit" className="text-sm font-medium">
+                  Network
+                </label>
+                <select
+                  id="networkEdit"
+                  {...form.register("network")}
+                  className="w-full h-9 rounded-md border border-input bg-transparent px-3 text-sm shadow-xs"
+                >
+                  <option value="wired">Wired (default)</option>
+                  <option value="wifi">Campus Wi-Fi (DHCP)</option>
+                </select>
+              </div>
               <div className="flex items-center gap-2">
                 <input
                   type="checkbox"
@@ -471,6 +500,11 @@ export function AdminGroupsClient() {
                       admin
                     </Badge>
                   )}
+                  {g.network === "wifi" && (
+                    <Badge className="ml-2" variant="outline">
+                      Wi-Fi
+                    </Badge>
+                  )}
                 </TableCell>
                 <TableCell className="text-sm text-muted-foreground">
                   {g.maxRamMb}MB RAM · {g.maxCpuCores}CPU · {g.maxDiskGb}GB ·{" "}
@@ -503,6 +537,7 @@ export function AdminGroupsClient() {
                           maxDiskGb: g.maxDiskGb,
                           maxInstances: g.maxInstances,
                           maxSwapMb: g.maxSwapMb,
+                          network: g.network,
                         });
                         setEditGroup(g);
                       }}

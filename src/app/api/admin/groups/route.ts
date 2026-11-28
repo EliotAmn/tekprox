@@ -13,6 +13,7 @@ const groupSchema = z.object({
   maxDiskGb: z.number().int().min(1).default(8),
   maxInstances: z.number().int().min(1).default(1),
   maxSwapMb: z.number().int().min(0).default(0),
+  network: z.enum(["wired", "wifi"]).default("wired"),
 });
 
 export async function GET() {

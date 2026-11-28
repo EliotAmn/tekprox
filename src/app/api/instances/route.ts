@@ -18,7 +18,8 @@ const createSchema = z.object({
   osTemplate: z.string().min(1),
   groupId: z.string().min(1),
   targetUserId: z.string().optional(),
-  network: z.enum(["wired", "wifi"]).default("wired"),
+  // Admin-only override; otherwise the group's network is used
+  network: z.enum(["wired", "wifi"]).optional(),
 });
 
 export async function GET() {
@@ -50,7 +51,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
   }
 
-  const { name, ramMb, cpuCores, diskGb, swapMb, osTemplate, groupId, targetUserId, network } = parsed.data;
+  const { name, ramMb, cpuCores, diskGb, swapMb, osTemplate, groupId, targetUserId } = parsed.data;
 
   // Determine the owner of the instance (admin may specify a target user)
   let ownerId = session.user.id;
@@ -141,6 +142,8 @@ export async function POST(req: NextRequest) {
     update: {},
   });
 
+  const network =
+    session.user.isAdmin && parsed.data.network ? parsed.data.network : group.network;
   const isWifi = network === "wifi";
   if (isWifi && !settings.wifiBridge) {
     return NextResponse.json({ error: "Wi-Fi network is not configured" }, { status: 400 });

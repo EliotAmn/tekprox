@@ -70,6 +70,8 @@ model Group {
   maxInstances             Int           @default(1)
   maxSwapMb                Int           @default(0)
   allowDockerCompatibility Boolean       @default(false)
+  // Network of the group's instances: "wired" or "wifi" (set by admins only)
+  network                  String        @default("wired")
   members                  GroupMember[]
   instances                Instance[]
   createdAt                DateTime      @default(now())

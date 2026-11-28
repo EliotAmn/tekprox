@@ -54,6 +54,7 @@ interface Group {
   maxDiskGb: number;
   maxSwapMb: number;
   maxInstances: number;
+  network: string;
   /** Current number of instances in the group (provided for admins to compute quota warnings) */
   instanceCount?: number;
 }
@@ -84,6 +85,7 @@ type FormData = z.infer<typeof schema>;
 interface Props {
   groups: Group[];
   adminUsers?: AdminUser[] | null;
+  // Admin-only network override (only when a Wi-Fi bridge is configured)
   wifiAvailable?: boolean;
 }
 
@@ -123,7 +125,7 @@ export function CreateInstanceForm({ groups, adminUsers, wifiAvailable = false }
       swapMb: 0,
       osTemplate: "",
       targetUserId: "",
-      network: "wired",
+      network: effectiveGroups[0]?.network === "wifi" ? "wifi" : "wired",
     },
   });
 
@@ -158,6 +160,7 @@ export function CreateInstanceForm({ groups, adminUsers, wifiAvailable = false }
   async function onSubmit(data: FormData) {
     const body: Record<string, unknown> = { ...data };
     if (!body.targetUserId) delete body.targetUserId;
+    if (!isAdmin) delete body.network; // users get their group's network
 
     const res = await fetch("/api/instances", {
       method: "POST",
@@ -276,6 +279,7 @@ export function CreateInstanceForm({ groups, adminUsers, wifiAvailable = false }
                       form.setValue("cpuCores", 1);
                       form.setValue("diskGb", Math.min(8, g.maxDiskGb));
                       form.setValue("swapMb", 0);
+                      form.setValue("network", g.network === "wifi" ? "wifi" : "wired");
                     }
                   }}
                   value={field.value}
@@ -362,7 +366,7 @@ export function CreateInstanceForm({ groups, adminUsers, wifiAvailable = false }
           )}
         />
 
-        {wifiAvailable && (
+        {isAdmin && wifiAvailable && (
           <FormField
             control={form.control}
             name="network"
