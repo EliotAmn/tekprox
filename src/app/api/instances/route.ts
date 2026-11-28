@@ -5,6 +5,8 @@ import { db } from "@/lib/db";
 import { getProxmoxClient } from "@/lib/proxmox";
 import { allocateIp, releaseIp } from "@/lib/ip";
 import { withResolvedIp } from "@/lib/ip/live";
+import { quotaViolations } from "@/lib/quota";
+import { getUserGroupUsage } from "@/lib/quota-server";
 import { getNextVmid } from "@/lib/utils/vmid";
 import { isAxiosError } from "axios";
 import { audit } from "@/lib/audit";
@@ -68,12 +70,7 @@ export async function POST(req: NextRequest) {
   }
 
   // Load the requested group and verify membership (unless admin creating for self)
-  const group = await db.group.findUnique({
-    where: { id: groupId },
-    // Include all group instances (not filtered by user) so quota enforcement
-    // correctly accounts for every member's usage against the group limit.
-    include: { instances: true },
-  });
+  const group = await db.group.findUnique({ where: { id: groupId } });
 
   if (!group) {
     return NextResponse.json({ error: "Group not found" }, { status: 404 });
@@ -87,40 +84,13 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "You are not a member of this group" }, { status: 403 });
     }
   }
-  // Quota checks are enforced for regular users only.
-  // Admins receive warnings in the UI and are allowed to exceed limits.
+  // Quota = per-student budget in the group (see src/lib/quota.ts).
+  // Enforced for regular users only; admins get warnings in the UI and may exceed it.
   if (!session.user.isAdmin) {
-    const currentInstances = group.instances.length;
-
-    if (currentInstances >= group.maxInstances) {
-      return NextResponse.json(
-        { error: `Instance limit reached (${group.maxInstances})` },
-        { status: 403 }
-      );
-    }
-    if (ramMb > group.maxRamMb) {
-      return NextResponse.json(
-        { error: `RAM exceeds group limit (${group.maxRamMb} MB)` },
-        { status: 403 }
-      );
-    }
-    if (cpuCores > group.maxCpuCores) {
-      return NextResponse.json(
-        { error: `CPU cores exceed group limit (${group.maxCpuCores})` },
-        { status: 403 }
-      );
-    }
-    if (diskGb > group.maxDiskGb) {
-      return NextResponse.json(
-        { error: `Disk exceeds group limit (${group.maxDiskGb} GB)` },
-        { status: 403 }
-      );
-    }
-    if (group.maxSwapMb > 0 && swapMb > group.maxSwapMb) {
-      return NextResponse.json(
-        { error: `Swap exceeds group limit (${group.maxSwapMb} MB)` },
-        { status: 403 }
-      );
+    const used = await getUserGroupUsage(ownerId, group.id);
+    const violations = quotaViolations(group, used, { ramMb, cpuCores, diskGb, swapMb }, true);
+    if (violations.length > 0) {
+      return NextResponse.json({ error: violations.join(". ") }, { status: 403 });
     }
   }
 

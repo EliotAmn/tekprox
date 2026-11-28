@@ -10,6 +10,7 @@ import { InstanceResourceEditor } from "@/components/instances/instance-resource
 import { CopyableValue } from "@/components/ui/copy-button";
 import { InstanceIpDetails } from "@/components/instances/instance-ip";
 import { resolveInstanceIp } from "@/lib/ip/live";
+import { getUserGroupUsage } from "@/lib/quota-server";
 
 type Params = { params: Promise<{ vmid: string }> };
 
@@ -52,6 +53,7 @@ export default async function InstanceDetailPage({ params }: Params) {
 
   const userHasSshKey = !!instance.user.sshPublicKey;
   const resolvedIp = await resolveInstanceIp(instance);
+  const othersUsage = await getUserGroupUsage(instance.userId, instance.groupId, instance.id);
 
   const details: Detail[] = [
     { label: "VMID", value: instance.vmid },
@@ -136,7 +138,9 @@ export default async function InstanceDetailPage({ params }: Params) {
                   maxCpuCores: instance.group.maxCpuCores,
                   maxDiskGb: instance.group.maxDiskGb,
                   maxSwapMb: instance.group.maxSwapMb,
+                  maxInstances: instance.group.maxInstances,
                 }}
+                othersUsage={othersUsage}
                 isAdmin={session.user.isAdmin}
               />
             </CardContent>

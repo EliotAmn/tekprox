@@ -309,11 +309,11 @@ export function AdminGroupsClient() {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   {(
                     [
-                      ["maxRamMb", "Max RAM (MB)", 128],
-                      ["maxCpuCores", "Max CPU", 1],
-                      ["maxDiskGb", "Max Disk (GB)", 1],
-                      ["maxInstances", "Max Instances", 1],
-                      ["maxSwapMb", "Max Swap (MB), 0=none", 0],
+                      ["maxRamMb", "RAM per student (MB)", 128],
+                      ["maxCpuCores", "CPU per student", 1],
+                      ["maxDiskGb", "Disk per student (GB)", 1],
+                      ["maxInstances", "Instances per student", 1],
+                      ["maxSwapMb", "Swap per student (MB), 0=none", 0],
                     ] as const
                   ).map(([name, label, min]) => (
                     <FormField
@@ -409,11 +409,11 @@ export function AdminGroupsClient() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {(
                   [
-                    ["maxRamMb", "Max RAM (MB)", 128],
-                    ["maxCpuCores", "Max CPU", 1],
-                    ["maxDiskGb", "Max Disk (GB)", 1],
-                    ["maxInstances", "Max Instances", 1],
-                    ["maxSwapMb", "Max Swap (MB), 0=none", 0],
+                    ["maxRamMb", "RAM per student (MB)", 128],
+                    ["maxCpuCores", "CPU per student", 1],
+                    ["maxDiskGb", "Disk per student (GB)", 1],
+                    ["maxInstances", "Instances per student", 1],
+                    ["maxSwapMb", "Swap per student (MB), 0=none", 0],
                   ] as const
                 ).map(([name, label, min]) => (
                   <FormField
@@ -508,7 +508,7 @@ export function AdminGroupsClient() {
                 </TableCell>
                 <TableCell className="text-sm text-muted-foreground">
                   {g.maxRamMb}MB RAM · {g.maxCpuCores}CPU · {g.maxDiskGb}GB ·{" "}
-                  {g.maxInstances}× · {g.maxSwapMb > 0 ? `${g.maxSwapMb}MB swap` : "no swap"}
+                  {g.maxInstances}× · {g.maxSwapMb > 0 ? `${g.maxSwapMb}MB swap` : "no swap"} · per student
                 </TableCell>
                 <TableCell>{g._count.members}</TableCell>
                 <TableCell>{g._count.instances}</TableCell>

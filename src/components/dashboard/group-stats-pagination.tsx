@@ -71,6 +71,7 @@ export function GroupStatsPagination({ groups }: GroupStatsPaginationProps) {
                 <div className="flex items-center gap-2 mb-2">
                   <p className="text-sm font-semibold">{group.name}</p>
                   {group.isAdmin && <Badge>Admin</Badge>}
+                  <span className="text-xs text-muted-foreground">your usage · budget per student</span>
                 </div>
                 <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
                   {stats.map(({ label, used, max, icon: Icon, unit }) => {

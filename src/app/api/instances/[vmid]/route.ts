@@ -3,6 +3,8 @@ import { requireSession } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { getProxmoxClient } from "@/lib/proxmox";
 import { releaseIp } from "@/lib/ip";
+import { quotaViolations } from "@/lib/quota";
+import { getUserGroupUsage } from "@/lib/quota-server";
 import { invalidateLiveIp, withResolvedIp } from "@/lib/ip/live";
 import { audit } from "@/lib/audit";
 import { revalidatePath } from "next/cache";
@@ -74,16 +76,24 @@ export async function PATCH(req: NextRequest, { params }: Params) {
   const { ramMb, cpuCores, diskGb, swapMb } = parsed.data;
   const group = instance.group;
 
-  // Enforce quotas for non-admins
-  if (!session.user.isAdmin) {
-    if (ramMb !== undefined && ramMb > group.maxRamMb)
-      return NextResponse.json({ error: `RAM exceeds the group limit (${group.maxRamMb} MB)` }, { status: 422 });
-    if (cpuCores !== undefined && cpuCores > group.maxCpuCores)
-      return NextResponse.json({ error: `CPU exceeds the group limit (${group.maxCpuCores} cores)` }, { status: 422 });
-    if (diskGb !== undefined && diskGb > group.maxDiskGb)
-      return NextResponse.json({ error: `Disk exceeds the group limit (${group.maxDiskGb} GB)` }, { status: 422 });
-    if (swapMb !== undefined && group.maxSwapMb > 0 && swapMb > group.maxSwapMb)
-      return NextResponse.json({ error: `Swap exceeds the group limit (${group.maxSwapMb} MB)` }, { status: 422 });
+  // Enforce the owner's per-student budget (other instances + new size) for non-admins
+  const wanted = {
+    ramMb: ramMb ?? instance.ramMb,
+    cpuCores: cpuCores ?? instance.cpuCores,
+    diskGb: diskGb ?? instance.diskGb,
+    swapMb: swapMb ?? instance.swapMb,
+  };
+  // Shrinking is always allowed, even for a student already over budget
+  const grows =
+    wanted.ramMb > instance.ramMb ||
+    wanted.cpuCores > instance.cpuCores ||
+    wanted.diskGb > instance.diskGb ||
+    wanted.swapMb > instance.swapMb;
+  if (!session.user.isAdmin && grows) {
+    const used = await getUserGroupUsage(instance.userId, group.id, instance.id);
+    const violations = quotaViolations(group, used, wanted, false);
+    if (violations.length > 0)
+      return NextResponse.json({ error: violations.join(". ") }, { status: 422 });
   }
 
   // Disk can only increase

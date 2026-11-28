@@ -16,13 +16,7 @@ import {
   FormMessage,
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
-
-interface Group {
-  maxRamMb: number;
-  maxCpuCores: number;
-  maxDiskGb: number;
-  maxSwapMb: number;
-}
+import { quotaViolations, remaining, type Limits, type Usage } from "@/lib/quota";
 
 interface Props {
   vmid: number;
@@ -32,7 +26,9 @@ interface Props {
     diskGb: number;
     swapMb: number;
   };
-  group: Group;
+  group: Limits;
+  /** The owner's usage in the group, excluding this instance */
+  othersUsage: Usage;
   isAdmin: boolean;
 }
 
@@ -45,7 +41,7 @@ const schema = z.object({
 
 type FormData = z.infer<typeof schema>;
 
-export function InstanceResourceEditor({ vmid, current, group, isAdmin }: Props) {
+export function InstanceResourceEditor({ vmid, current, group, othersUsage, isAdmin }: Props) {
   const router = useRouter();
 
   const form = useForm<FormData>({
@@ -65,17 +61,21 @@ export function InstanceResourceEditor({ vmid, current, group, isAdmin }: Props)
   const watchedDisk = form.watch("diskGb");
   const watchedSwap = form.watch("swapMb");
 
-  const quotaWarnings: string[] = [];
-  if (isAdmin) {
-    if (watchedRam > group.maxRamMb)
-      quotaWarnings.push(`RAM: ${watchedRam} MB exceeds the group limit of ${group.maxRamMb} MB`);
-    if (watchedCpu > group.maxCpuCores)
-      quotaWarnings.push(`CPU: ${watchedCpu} cores exceeds the group limit of ${group.maxCpuCores}`);
-    if (watchedDisk > group.maxDiskGb)
-      quotaWarnings.push(`Disk: ${watchedDisk} GB exceeds the group limit of ${group.maxDiskGb} GB`);
-    if (group.maxSwapMb > 0 && watchedSwap > group.maxSwapMb)
-      quotaWarnings.push(`Swap: ${watchedSwap} MB exceeds the group limit of ${group.maxSwapMb} MB`);
-  }
+  // Per-student budget left for this instance; its current size always stays allowed
+  const left = remaining(group, othersUsage);
+  const cap = {
+    ramMb: Math.max(current.ramMb, left.ramMb),
+    cpuCores: Math.max(current.cpuCores, left.cpuCores),
+    diskGb: Math.max(current.diskGb, left.diskGb),
+    swapMb: Math.max(current.swapMb, left.swapMb),
+  };
+  const wanted = { ramMb: watchedRam, cpuCores: watchedCpu, diskGb: watchedDisk, swapMb: watchedSwap };
+  const grows =
+    watchedRam > current.ramMb ||
+    watchedCpu > current.cpuCores ||
+    watchedDisk > current.diskGb ||
+    watchedSwap > current.swapMb;
+  const quotaWarnings = grows ? quotaViolations(group, othersUsage, wanted, false) : [];
 
   const diskWillIncrease = watchedDisk > current.diskGb;
 
@@ -111,15 +111,17 @@ export function InstanceResourceEditor({ vmid, current, group, isAdmin }: Props)
     <Form {...form}>
       <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
         <p className="text-xs text-muted-foreground">
-          Group limits: {group.maxRamMb} MB RAM · {group.maxCpuCores} CPU · {group.maxDiskGb} GB disk
+          Budget per student: {group.maxRamMb} MB RAM · {group.maxCpuCores} CPU · {group.maxDiskGb} GB disk
           {group.maxSwapMb > 0 ? ` · ${group.maxSwapMb} MB swap` : ""}
+          <br />
+          Available for this instance: {cap.ramMb} MB RAM · {cap.cpuCores} CPU · {cap.diskGb} GB disk
         </p>
 
-        {isAdmin && quotaWarnings.length > 0 && (
+        {quotaWarnings.length > 0 && (
           <div className="rounded-md border border-yellow-400 bg-yellow-50 dark:bg-yellow-950/20 px-3 py-2 text-sm text-yellow-800 dark:text-yellow-300">
             <p className="flex items-center gap-1.5 font-semibold mb-1">
               <TriangleAlert className="h-4 w-4 shrink-0" />
-              Quota override (admin)
+              {isAdmin ? "Quota override (admin)" : "Over your budget"}
             </p>
             <ul className="list-disc pl-5 space-y-0.5">
               {quotaWarnings.map((w) => <li key={w}>{w}</li>)}
@@ -142,7 +144,7 @@ export function InstanceResourceEditor({ vmid, current, group, isAdmin }: Props)
               <FormItem>
                 <FormLabel>RAM (MB)</FormLabel>
                 <FormControl>
-                  <Input type="number" min={128} max={isAdmin ? undefined : group.maxRamMb} {...field} />
+                  <Input type="number" min={128} max={isAdmin ? undefined : cap.ramMb} {...field} />
                 </FormControl>
                 <FormMessage />
               </FormItem>
@@ -156,7 +158,7 @@ export function InstanceResourceEditor({ vmid, current, group, isAdmin }: Props)
               <FormItem>
                 <FormLabel>CPU Cores</FormLabel>
                 <FormControl>
-                  <Input type="number" min={1} max={isAdmin ? undefined : group.maxCpuCores} {...field} />
+                  <Input type="number" min={1} max={isAdmin ? undefined : cap.cpuCores} {...field} />
                 </FormControl>
                 <FormMessage />
               </FormItem>
@@ -170,7 +172,7 @@ export function InstanceResourceEditor({ vmid, current, group, isAdmin }: Props)
               <FormItem>
                 <FormLabel>Disk (GB)</FormLabel>
                 <FormControl>
-                  <Input type="number" min={current.diskGb} max={isAdmin ? undefined : group.maxDiskGb} {...field} />
+                  <Input type="number" min={current.diskGb} max={isAdmin ? undefined : cap.diskGb} {...field} />
                 </FormControl>
                 <FormMessage />
               </FormItem>
@@ -186,7 +188,7 @@ export function InstanceResourceEditor({ vmid, current, group, isAdmin }: Props)
               <FormItem>
                 <FormLabel>Swap (MB)</FormLabel>
                 <FormControl>
-                  <Input type="number" min={0} max={isAdmin ? undefined : group.maxSwapMb} {...field} />
+                  <Input type="number" min={0} max={isAdmin ? undefined : group.maxSwapMb > 0 ? cap.swapMb : undefined} {...field} />
                 </FormControl>
                 <FormMessage />
               </FormItem>

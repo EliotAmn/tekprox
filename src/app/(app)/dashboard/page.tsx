@@ -10,18 +10,19 @@ export default async function DashboardPage() {
   const session = await getServerSession(authOptions);
   if (!session?.user?.id) redirect("/login");
 
-  // Admins see all groups; regular users only see their own memberships
-  // Instances are fetched without user filter so quota usage reflects the whole group
+  // Admins see all groups; regular users only see their own memberships.
+  // Limits are a per-student budget, so only the viewer's own instances count.
+  const ownInstances = { where: { userId: session.user.id } };
   const memberships = session.user.isAdmin
     ? await db.group.findMany({
-        include: { instances: true },
+        include: { instances: ownInstances },
         orderBy: { name: "asc" },
       })
     : await db.groupMember
         .findMany({
           where: { userId: session.user.id },
           include: {
-            group: { include: { instances: true } },
+            group: { include: { instances: ownInstances } },
           },
           orderBy: { group: { name: "asc" } },
         })

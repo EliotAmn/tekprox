@@ -1,6 +1,7 @@
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth/options";
 import { db } from "@/lib/db";
+import { getUsageMap } from "@/lib/quota-server";
 import { redirect } from "next/navigation";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { CreateInstanceForm } from "@/components/instances/create-instance-form";
@@ -10,14 +11,8 @@ export default async function NewInstancePage() {
   if (!session?.user?.id) redirect("/login");
 
   // Admins see all groups; regular users only see their own memberships.
-  // For admins, include the current instance count per group to power quota warnings in the form.
   const groups = session.user.isAdmin
-    ? await db.group
-        .findMany({
-          orderBy: { name: "asc" },
-          include: { _count: { select: { instances: true } } },
-        })
-        .then((gs) => gs.map(({ _count, ...g }) => ({ ...g, instanceCount: _count.instances })))
+    ? await db.group.findMany({ orderBy: { name: "asc" } })
     : await db.groupMember
         .findMany({
           where: { userId: session.user.id },
@@ -68,6 +63,8 @@ export default async function NewInstancePage() {
     : null;
 
   const settings = await db.settings.findUnique({ where: { id: "global" } });
+  // Per-student usage; admins need everyone's to warn when creating on someone's behalf
+  const usage = await getUsageMap(session.user.isAdmin ? {} : { userId: session.user.id });
 
   return (
     <div className="max-w-lg">
@@ -81,6 +78,8 @@ export default async function NewInstancePage() {
             groups={groups}
             adminUsers={adminUsers}
             wifiAvailable={!!settings?.wifiBridge}
+            currentUserId={session.user.id}
+            usage={usage}
           />
         </CardContent>
       </Card>

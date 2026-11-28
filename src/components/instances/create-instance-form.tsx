@@ -39,6 +39,7 @@ import {
 } from "@/components/ui/popover";
 import { Loader2, ChevronsUpDown, Check, TriangleAlert } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { EMPTY_USAGE, quotaViolations, remaining, type Usage } from "@/lib/quota";
 
 interface OsTemplate {
   id: string;
@@ -55,8 +56,6 @@ interface Group {
   maxSwapMb: number;
   maxInstances: number;
   network: string;
-  /** Current number of instances in the group (provided for admins to compute quota warnings) */
-  instanceCount?: number;
 }
 
 interface AdminUser {
@@ -87,9 +86,18 @@ interface Props {
   adminUsers?: AdminUser[] | null;
   // Admin-only network override (only when a Wi-Fi bridge is configured)
   wifiAvailable?: boolean;
+  currentUserId: string;
+  /** Per-student usage keyed "userId:groupId" */
+  usage: Record<string, Usage>;
 }
 
-export function CreateInstanceForm({ groups, adminUsers, wifiAvailable = false }: Props) {
+export function CreateInstanceForm({
+  groups,
+  adminUsers,
+  wifiAvailable = false,
+  currentUserId,
+  usage,
+}: Props) {
   const router = useRouter();
   const qc = useQueryClient();
 
@@ -104,10 +112,17 @@ export function CreateInstanceForm({ groups, adminUsers, wifiAvailable = false }
   const [selectedGroupId, setSelectedGroupId] = useState<string>(effectiveGroups[0]?.id ?? "");
   const selectedGroup = effectiveGroups.find((g) => g.id === selectedGroupId) ?? effectiveGroups[0];
 
-  const maxRamMb = selectedGroup?.maxRamMb ?? 512;
-  const maxCpuCores = selectedGroup?.maxCpuCores ?? 1;
-  const maxDiskGb = selectedGroup?.maxDiskGb ?? 8;
-  const maxSwapMb = selectedGroup?.maxSwapMb ?? 0;
+  // Group limits are a per-student budget: show and cap what the owner has left
+  const usedIn = (g: Group | undefined) =>
+    (g && usage[`${targetUserId || currentUserId}:${g.id}`]) || EMPTY_USAGE;
+  const used = usedIn(selectedGroup);
+  const left = selectedGroup
+    ? remaining(selectedGroup, used)
+    : { ramMb: 512, cpuCores: 1, diskGb: 8, swapMb: 0 };
+  const maxRamMb = left.ramMb;
+  const maxCpuCores = left.cpuCores;
+  const maxDiskGb = left.diskGb;
+  const maxSwapMb = selectedGroup && selectedGroup.maxSwapMb > 0 ? left.swapMb : 0;
 
   const { data: templates = [], isLoading: isLoadingTemplates } = useQuery<OsTemplate[]>({
     queryKey: ["templates"],
@@ -119,9 +134,9 @@ export function CreateInstanceForm({ groups, adminUsers, wifiAvailable = false }
     defaultValues: {
       name: "",
       groupId: effectiveGroups[0]?.id ?? "",
-      ramMb: Math.min(512, maxRamMb),
+      ramMb: Math.min(512, Math.max(128, maxRamMb)),
       cpuCores: 1,
-      diskGb: Math.min(8, maxDiskGb),
+      diskGb: Math.min(8, Math.max(1, maxDiskGb)),
       swapMb: 0,
       osTemplate: "",
       targetUserId: "",
@@ -137,19 +152,14 @@ export function CreateInstanceForm({ groups, adminUsers, wifiAvailable = false }
   const watchedDisk = form.watch("diskGb");
   const watchedSwap = form.watch("swapMb");
 
-  const quotaWarnings: string[] = [];
-  if (isAdmin && selectedGroup) {
-    if ((selectedGroup.instanceCount ?? 0) >= selectedGroup.maxInstances)
-      quotaWarnings.push(`Instances: group already at ${selectedGroup.instanceCount ?? 0}/${selectedGroup.maxInstances}`);
-    if (watchedRam > maxRamMb)
-      quotaWarnings.push(`RAM: ${watchedRam} MB exceeds the group limit of ${maxRamMb} MB`);
-    if (watchedCpu > maxCpuCores)
-      quotaWarnings.push(`CPU: ${watchedCpu} cores exceeds the group limit of ${maxCpuCores}`);
-    if (watchedDisk > maxDiskGb)
-      quotaWarnings.push(`Disk: ${watchedDisk} GB exceeds the group limit of ${maxDiskGb} GB`);
-    if (maxSwapMb > 0 && watchedSwap > maxSwapMb)
-      quotaWarnings.push(`Swap: ${watchedSwap} MB exceeds the group limit of ${maxSwapMb} MB`);
-  }
+  const quotaWarnings = selectedGroup
+    ? quotaViolations(
+        selectedGroup,
+        used,
+        { ramMb: watchedRam, cpuCores: watchedCpu, diskGb: watchedDisk, swapMb: watchedSwap },
+        true
+      )
+    : [];
 
   function handleUserChange(userId: string) {
     setTargetUserId(userId);
@@ -275,9 +285,10 @@ export function CreateInstanceForm({ groups, adminUsers, wifiAvailable = false }
                     setSelectedGroupId(val);
                     const g = effectiveGroups.find((g) => g.id === val);
                     if (g) {
-                      form.setValue("ramMb", Math.min(512, g.maxRamMb));
+                      const gLeft = remaining(g, usedIn(g));
+                      form.setValue("ramMb", Math.min(512, Math.max(128, gLeft.ramMb)));
                       form.setValue("cpuCores", 1);
-                      form.setValue("diskGb", Math.min(8, g.maxDiskGb));
+                      form.setValue("diskGb", Math.min(8, Math.max(1, gLeft.diskGb)));
                       form.setValue("swapMb", 0);
                       form.setValue("network", g.network === "wifi" ? "wifi" : "wired");
                     }
@@ -305,17 +316,21 @@ export function CreateInstanceForm({ groups, adminUsers, wifiAvailable = false }
 
         {selectedGroup && (
           <p className="text-xs text-muted-foreground -mt-2">
-            Limits: {maxRamMb} MB RAM · {maxCpuCores} CPU · {maxDiskGb} GB disk · {selectedGroup.maxInstances}× instances
-            {maxSwapMb > 0 ? ` · ${maxSwapMb} MB swap` : ""}
+            Budget per student: {selectedGroup.maxRamMb} MB RAM · {selectedGroup.maxCpuCores} CPU ·{" "}
+            {selectedGroup.maxDiskGb} GB disk · {selectedGroup.maxInstances}× instances
+            {selectedGroup.maxSwapMb > 0 ? ` · ${selectedGroup.maxSwapMb} MB swap` : ""}
+            <br />
+            Left: {left.ramMb} MB RAM · {left.cpuCores} CPU · {left.diskGb} GB disk ·{" "}
+            {Math.max(0, selectedGroup.maxInstances - used.instances)}× instances
           </p>
         )}
 
-        {/* Quota override warning (admins only) */}
-        {isAdmin && quotaWarnings.length > 0 && (
+        {/* Over budget: admins may override, regular users are refused by the API */}
+        {quotaWarnings.length > 0 && (
           <div className="rounded-md border border-yellow-400 bg-yellow-50 dark:bg-yellow-950/20 px-3 py-2 text-sm text-yellow-800 dark:text-yellow-300">
             <p className="flex items-center gap-1.5 font-semibold mb-1">
               <TriangleAlert className="h-4 w-4 shrink-0" />
-              Quota override (admin)
+              {isAdmin ? "Quota override (admin)" : "Over your budget"}
             </p>
             <ul className="list-disc pl-5 space-y-0.5">
               {quotaWarnings.map((w) => <li key={w}>{w}</li>)}
