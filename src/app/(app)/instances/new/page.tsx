@@ -66,6 +66,8 @@ export default async function NewInstancePage() {
       })
     : null;
 
+  const settings = await db.settings.findUnique({ where: { id: "global" } });
+
   return (
     <div className="max-w-lg">
       <h1 className="text-2xl font-bold mb-6">New Instance</h1>
@@ -74,7 +76,11 @@ export default async function NewInstancePage() {
           <CardTitle>Instance Configuration</CardTitle>
         </CardHeader>
         <CardContent>
-          <CreateInstanceForm groups={groups} adminUsers={adminUsers} />
+          <CreateInstanceForm
+            groups={groups}
+            adminUsers={adminUsers}
+            wifiAvailable={!!settings?.wifiBridge}
+          />
         </CardContent>
       </Card>
     </div>

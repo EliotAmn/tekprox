@@ -62,6 +62,7 @@ export default async function InstanceDetailPage({ params }: Params) {
     { label: "CPU Cores", value: instance.cpuCores },
     { label: "Disk", value: `${instance.diskGb} GB` },
     { label: "Swap", value: `${instance.swapMb} MB` },
+    { label: "Network", value: instance.network === "wifi" ? "Campus Wi-Fi" : "Wired" },
     { label: "Node", value: instance.node },
     {
       label: "Created",

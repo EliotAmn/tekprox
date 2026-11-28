@@ -30,6 +30,7 @@ const schema = z.object({
   storage: z.string().min(1),
   bridge: z.string().min(1),
   networkMode: z.enum(["static", "dhcp"]),
+  wifiBridge: z.string().trim().max(32).regex(/^[a-zA-Z0-9_.-]*$/, "Invalid bridge name"),
 });
 
 type FormData = z.infer<typeof schema>;
@@ -39,6 +40,7 @@ interface Settings {
   storage: string;
   bridge: string;
   networkMode: "static" | "dhcp";
+  wifiBridge: string | null;
   updatedAt: string;
 }
 
@@ -53,7 +55,7 @@ export function SettingsForm() {
 
   const form = useForm<FormData>({
     resolver: zodResolver(schema),
-    defaultValues: { storage: "local-lvm", bridge: "vmbr0", networkMode: "static" },
+    defaultValues: { storage: "local-lvm", bridge: "vmbr0", networkMode: "static", wifiBridge: "" },
   });
 
   const resetToSettings = useCallback(() => {
@@ -62,6 +64,7 @@ export function SettingsForm() {
         storage: settings.storage,
         bridge: settings.bridge,
         networkMode: settings.networkMode,
+        wifiBridge: settings.wifiBridge ?? "",
       });
     }
   }, [settings, form]);
@@ -125,6 +128,10 @@ export function SettingsForm() {
                 <dd className="font-mono font-medium mt-0.5">
                   {settings.networkMode === "dhcp" ? "DHCP" : "Static (IP ranges)"}
                 </dd>
+              </div>
+              <div>
+                <dt className="text-xs uppercase tracking-wider text-muted-foreground">Wi-Fi Bridge</dt>
+                <dd className="font-mono font-medium mt-0.5">{settings.wifiBridge || "—"}</dd>
               </div>
             </dl>
           </div>
@@ -199,6 +206,24 @@ export function SettingsForm() {
                     <FormDescription>
                       Applies to new instances only. Existing instances keep their
                       current network configuration.
+                    </FormDescription>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="wifiBridge"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Wi-Fi Bridge (optional)</FormLabel>
+                    <FormControl>
+                      <Input placeholder="vmbr2" {...field} />
+                    </FormControl>
+                    <FormDescription>
+                      Bridge linked to the campus Wi-Fi. When set, users can pick
+                      &quot;Wi-Fi&quot; when creating an instance (always DHCP). Leave empty to hide
+                      the option.
                     </FormDescription>
                     <FormMessage />
                   </FormItem>

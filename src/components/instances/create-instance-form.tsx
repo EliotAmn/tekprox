@@ -76,6 +76,7 @@ const schema = z.object({
   swapMb: z.coerce.number().int().min(0),
   osTemplate: z.string().min(1),
   targetUserId: z.string().optional(),
+  network: z.enum(["wired", "wifi"]),
 });
 
 type FormData = z.infer<typeof schema>;
@@ -83,9 +84,10 @@ type FormData = z.infer<typeof schema>;
 interface Props {
   groups: Group[];
   adminUsers?: AdminUser[] | null;
+  wifiAvailable?: boolean;
 }
 
-export function CreateInstanceForm({ groups, adminUsers }: Props) {
+export function CreateInstanceForm({ groups, adminUsers, wifiAvailable = false }: Props) {
   const router = useRouter();
   const qc = useQueryClient();
 
@@ -121,6 +123,7 @@ export function CreateInstanceForm({ groups, adminUsers }: Props) {
       swapMb: 0,
       osTemplate: "",
       targetUserId: "",
+      network: "wired",
     },
   });
 
@@ -358,6 +361,30 @@ export function CreateInstanceForm({ groups, adminUsers }: Props) {
             </FormItem>
           )}
         />
+
+        {wifiAvailable && (
+          <FormField
+            control={form.control}
+            name="network"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>Network</FormLabel>
+                <Select onValueChange={field.onChange} value={field.value}>
+                  <FormControl>
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                  </FormControl>
+                  <SelectContent>
+                    <SelectItem value="wired">Wired (default)</SelectItem>
+                    <SelectItem value="wifi">Campus Wi-Fi (DHCP)</SelectItem>
+                  </SelectContent>
+                </Select>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+        )}
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <FormField

@@ -8,6 +8,13 @@ const updateSchema = z.object({
   storage: z.string().min(1),
   bridge: z.string().min(1),
   networkMode: z.enum(["static", "dhcp"]),
+  // Empty string disables the Wi-Fi option
+  wifiBridge: z
+    .string()
+    .trim()
+    .max(32)
+    .regex(/^[a-zA-Z0-9_.-]*$/)
+    .transform((v) => v || null),
 });
 
 export async function GET() {
@@ -49,6 +56,7 @@ export async function PUT(req: NextRequest) {
     storage: { from: previous?.storage ?? null, to: settings.storage },
     bridge: { from: previous?.bridge ?? null, to: settings.bridge },
     networkMode: { from: previous?.networkMode ?? null, to: settings.networkMode },
+    wifiBridge: { from: previous?.wifiBridge ?? null, to: settings.wifiBridge },
   });
 
   return NextResponse.json(settings);

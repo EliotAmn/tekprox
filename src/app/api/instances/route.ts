@@ -18,6 +18,7 @@ const createSchema = z.object({
   osTemplate: z.string().min(1),
   groupId: z.string().min(1),
   targetUserId: z.string().optional(),
+  network: z.enum(["wired", "wifi"]).default("wired"),
 });
 
 export async function GET() {
@@ -49,7 +50,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
   }
 
-  const { name, ramMb, cpuCores, diskGb, swapMb, osTemplate, groupId, targetUserId } = parsed.data;
+  const { name, ramMb, cpuCores, diskGb, swapMb, osTemplate, groupId, targetUserId, network } = parsed.data;
 
   // Determine the owner of the instance (admin may specify a target user)
   let ownerId = session.user.id;
@@ -140,7 +141,13 @@ export async function POST(req: NextRequest) {
     update: {},
   });
 
-  const isDhcp = settings.networkMode === "dhcp";
+  const isWifi = network === "wifi";
+  if (isWifi && !settings.wifiBridge) {
+    return NextResponse.json({ error: "Wi-Fi network is not configured" }, { status: 400 });
+  }
+  // Wi-Fi instances always get their IP from the campus DHCP
+  const isDhcp = isWifi || settings.networkMode === "dhcp";
+  const bridge = isWifi ? settings.wifiBridge : settings.bridge;
 
   // Pick VMID
   const vmid = await getNextVmid();
@@ -161,6 +168,7 @@ export async function POST(req: NextRequest) {
       node,
       status: "creating",
       networkMode: isDhcp ? "dhcp" : "static",
+      network,
     },
   });
 
@@ -178,8 +186,8 @@ export async function POST(req: NextRequest) {
     const proxmox = getProxmoxClient();
 
     const net0 = ipRecord
-      ? `name=eth0,bridge=${settings.bridge},ip=${ipRecord.address}/24,gw=${ipRecord.gateway}`
-      : `name=eth0,bridge=${settings.bridge},ip=dhcp`;
+      ? `name=eth0,bridge=${bridge},ip=${ipRecord.address}/24,gw=${ipRecord.gateway}`
+      : `name=eth0,bridge=${bridge},ip=dhcp`;
 
     const upid = await proxmox.createLxc({
       vmid,
@@ -217,6 +225,7 @@ export async function POST(req: NextRequest) {
       cpuCores,
       diskGb,
       networkMode: isDhcp ? "dhcp" : "static",
+      network,
       ...(ownerId !== session.user.id && { onBehalfOf: ownerId }),
     });
 

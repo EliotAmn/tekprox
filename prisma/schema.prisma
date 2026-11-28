@@ -103,6 +103,8 @@ model Instance {
   dockerCompatibilityEnabled Boolean    @default(false)
   // "static" (IP from a range) or "dhcp" — fixed at creation time
   networkMode                String     @default("static")
+  // "wired" (Settings.bridge) or "wifi" (Settings.wifiBridge) — fixed at creation time
+  network                    String     @default("wired")
   // Last IP reported by Proxmox for DHCP instances (shown while stopped)
   lastKnownIp                String?
   lastIpSeenAt               DateTime?
@@ -119,6 +121,8 @@ model Settings {
   bridge      String   @default("vmbr0")
   // "static" (allocate from IP ranges) or "dhcp"
   networkMode String   @default("static")
+  // Bridge linked to the campus Wi-Fi (e.g. vmbr2); null = Wi-Fi option hidden
+  wifiBridge  String?
   updatedAt   DateTime @updatedAt
 }
 

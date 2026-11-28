@@ -55,6 +55,7 @@ interface Instance {
   diskGb: number;
   osTemplate: string;
   networkMode: "static" | "dhcp";
+  network: "wired" | "wifi";
   ipAddress: string | null;
   ipStale: boolean;
   group: { id: string; name: string };
@@ -363,7 +364,7 @@ export function InstanceList({ isAdmin }: { isAdmin?: boolean }) {
                   )}
                   {instance.networkMode === "dhcp" && (
                     <Badge variant="outline" className="ml-2 text-[10px] px-1.5 py-0 font-sans">
-                      DHCP
+                      {instance.network === "wifi" ? "Wi-Fi" : "DHCP"}
                     </Badge>
                   )}
                 </TableCell>
