@@ -58,10 +58,11 @@ def host_cmd(*args: str) -> list[str]:
     cmd = list(args)
     if USE_NSENTER:
         # Enter host mount + network namespaces so pct can reach Proxmox-specific
-        # mounts (/etc/pve, lxcfs, …). Skip -p/-u/-i: pid: "host" already shares
-        # the host PID namespace, and UTS/IPC are not needed.
+        # mounts (/etc/pve, lxcfs, …). -u is required: pct derives the node name
+        # from the hostname, and the container's own hostname is not a PVE node.
+        # Skip -p/-i: pid: "host" already shares the host PID namespace.
         # Requires: pid: "host" + privileged: true + security_opt apparmor:unconfined
-        return ["nsenter", "-t", "1", "-m", "-n", "--"] + cmd
+        return ["nsenter", "-t", "1", "-m", "-u", "-n", "--"] + cmd
     return cmd
 
 
