@@ -112,6 +112,9 @@ def set_unconfined():
     lines_to_manage = [
         "lxc.apparmor.profile: unconfined",
         "lxc.cap.drop:",
+        # /dev/net/tun for Tailscale, WireGuard, k3s (flannel)…
+        "lxc.cgroup2.devices.allow: c 10:200 rwm",
+        "lxc.mount.entry: /dev/net/tun dev/net/tun none bind,create=file",
     ]
 
 #         lines_to_manage = [
@@ -133,7 +136,7 @@ def set_unconfined():
         if enable:
             # Only append lines that aren't already present
             to_append = [
-                line for line in lines_to_manage if line.split(":")[0] not in existing
+                line for line in lines_to_manage if line not in existing.splitlines()
             ]
 
             if to_append:
@@ -149,12 +152,10 @@ def set_unconfined():
 
             for line in lines:
                 # Check if this line is one of the Docker compatibility lines
-                should_remove = False
-                for docker_line in lines_to_manage:
-                    if line.strip().startswith(docker_line.split(":")[0]):
-                        should_remove = True
-                        removed_count += 1
-                        break
+                # Whole-line match: keep other devices.allow / mount.entry lines
+                should_remove = line.strip() in lines_to_manage
+                if should_remove:
+                    removed_count += 1
 
                 if not should_remove:
                     filtered_lines.append(line)
