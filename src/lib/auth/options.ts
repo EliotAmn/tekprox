@@ -74,7 +74,12 @@ export const authOptions: NextAuthOptions = {
         // Use updateMany by email so it doesn't throw when user.id is the
         // provider's account ID (not the DB UUID) on first OAuth sign-in for
         // pre-created users.
-        await db.user.updateMany({ where: { email: user.email }, data: updates });
+        // Best effort: a failed lastLoginAt/profile sync must not block the login
+        try {
+          await db.user.updateMany({ where: { email: user.email }, data: updates });
+        } catch (err) {
+          console.error("signIn: user sync failed", err, (err as { cause?: unknown })?.cause);
+        }
       }
       return true;
     },
